@@ -34,7 +34,7 @@ SECTIONS {
 LINK
 clang --target=aarch64-none-elf -c image.S -o image.o
 ld.lld -T qemu.ld --build-id=none image.o -o image.elf
-timeout 12 qemu-system-aarch64 -machine virt,gic-version=3 -cpu cortex-a57 -m 3G \
+timeout "${QEMU_TIMEOUT:-12}" qemu-system-aarch64 -machine virt,gic-version=3 -cpu cortex-a57 -m 3G \
     -display none -serial stdio -monitor none -no-reboot -kernel image.elf > qemu.log 2>&1
 case "$expected" in
     pass|grub)
