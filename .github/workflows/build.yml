@@ -1,0 +1,91 @@
+# SPDX-License-Identifier: BSD-2-Clause-Patent
+# Build the TB375FC UEFI + GRUB boot manager on a free GitHub arm64 runner
+# and run the project's QEMU self-test (docs/build.md).
+#
+# The QEMU profile proves the toolchain and the LK handoff path.
+# The tablet profile is built with the example menu (placeholder UUID);
+# it is an artifact for inspection only, not something to flash as-is.
+name: Build boot manager
+
+on:
+  push:
+    branches: [main, debian]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 90
+    env:
+      DONOR: ${{ github.workspace }}/build/xiaomi-14t
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Install build tools
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q clang lld llvm device-tree-compiler \
+            qemu-system-arm grub-efi-arm64-bin grub-common \
+            python3-venv uuid-dev nasm acpica-tools
+
+      - name: Fetch the pinned Project Mu donor
+        run: |
+          mkdir -p build
+          git clone https://github.com/soundrust5/Port-woa-uefi-Xiaomi-14T.git "$DONOR"
+          git -C "$DONOR" checkout 888cc275616fe60ce9f9a62608563a63b340d4e3
+          git -C "$DONOR" submodule update --init mu/Mu_Basecore mu/Common/Mu mu/Common/Mu_OEM_Sample
+          git -C "$DONOR/mu/Mu_Basecore" submodule update --init
+
+      - name: Python and BaseTools
+        run: |
+          python3 -m venv .venv
+          . .venv/bin/activate
+          python3 -m pip install -q -r "$DONOR/mu/pip-requirements.txt"
+          make -C "$DONOR/mu/Mu_Basecore/BaseTools" -j"$(nproc)" EXTRA_OPTFLAGS=-Wno-error
+          echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
+
+      - name: Build GRUB (menu test and tablet example menu)
+        run: |
+          mods=/usr/lib/grub/arm64-efi
+          uefi/build-grub.sh "$mods" build/grub.efi
+          sed 's/REPLACE_WITH_PAYLOAD_FILESYSTEM_UUID/00000000-0000-0000-0000-000000000000/' \
+            uefi/grub-boot-manager.cfg.example > build/menu.example.cfg
+          uefi/build-grub.sh "$mods" build/manager.efi build/menu.example.cfg
+
+      - name: QEMU self-test (firmware + GRUB menu)
+        run: |
+          BUILD_JOBS=$(nproc) uefi/build-firmware.sh "$DONOR" build/mu qemu-grub build/grub.efi
+          uefi/pack-qemu.sh qemu-grub build/mu/Build/TB375FC/DEBUG_CLANGPDB/FV/TB375FC.fd build/qemu-grub
+          uefi/test-qemu.sh build/qemu-grub '' grub
+        # Keep the log whether the test passes or not.
+      - name: Keep the QEMU log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qemu-log
+          path: build/qemu-grub/qemu.log
+          if-no-files-found: ignore
+
+      - name: Build the tablet profile (example menu)
+        run: |
+          BUILD_JOBS=$(nproc) uefi/build-firmware.sh "$DONOR" build/tablet-mu tablet-boot-manager build/manager.efi
+          uefi/pack-qemu.sh tablet-boot-manager build/tablet-mu/Build/TB375FC/DEBUG_CLANGPDB/FV/TB375FC.fd build/tablet
+          sha256sum build/tablet/Image build/manager.efi | tee build/tablet/SHA256SUMS
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tb375fc-boot-manager-example
+          path: |
+            build/tablet/Image
+            build/tablet/SHA256SUMS
+            build/manager.efi
