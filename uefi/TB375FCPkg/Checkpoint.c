@@ -2,6 +2,7 @@
 #include <Uefi.h>
 #include <Base.h>
 #include <Library/BaseLib.h>
+#include <Library/PrintLib.h>
 #include <Library/ResetSystemLib.h>
 #include <Library/SerialPortLib.h>
 #include <Library/TimerLib.h>
@@ -153,6 +154,11 @@ CheckpointEntry (IN EFI_HANDLE ImageHandle, IN EFI_SYSTEM_TABLE *SystemTable)
       }
       Report (EFI_ERROR (Grub) ? "TB375FC: GRUB STAGE ONE FAILED\r\n" :
                                 "TB375FC: GRUB STAGE ONE RETURNED\r\n", Handoff.Ramoops);
+      if (EFI_ERROR (Grub)) {
+        CHAR8 GrubStatus[64];
+        AsciiSPrint (GrubStatus, sizeof (GrubStatus), "TB375FC: GRUB STATUS %r\r\n", Grub);
+        Report (GrubStatus, Handoff.Ramoops);
+      }
 #if TB375FC_UFS_BLOCK
 #if TB375FC_ARCH_BOOT
       Report (Result.KernelLoaded ? "TB375FC: GRUB KERNEL RETURNED\r\n" :
