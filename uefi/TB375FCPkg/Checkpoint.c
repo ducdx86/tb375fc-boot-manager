@@ -103,6 +103,11 @@ CheckpointEntry (IN EFI_HANDLE ImageHandle, IN EFI_SYSTEM_TABLE *SystemTable)
   BOOLEAN Passed;
   BOOLEAN Framebuffer;
 
+#if !TB375FC_QEMU
+  // Green: SEC, PEI and the DXE core ran and started this application.
+  ScreenFill (0xFF10A040);
+  Report ("TB375FC: DXE APPLICATION START\r\n", FALSE);
+#endif
   if (ReadLkHandoff (&Handoff)) {
     Before = CalculateCrc32 ((VOID *)Handoff.Fdt, Handoff.Size);
     Passed = CheckBootServices (Services);

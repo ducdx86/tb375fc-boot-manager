@@ -3,18 +3,27 @@
 .section .text.entry, "ax"
 
 #if TB375FC_SCREEN
-// Paint the top 40 rows of LK's framebuffer (MMU off, physical) so a
+// Paint the whole of LK's framebuffer (MMU off, physical) so a
 // failure before DXE is visible: blue = trampoline accepted, red = rejected.
 .macro band hi, lo
     movz x12, #0xf000
     movk x12, #0xfc16, lsl #16
     movz w13, #\lo
     movk w13, #\hi, lsl #16
-    movz x14, #0xcc00
-    movk x14, #0x1, lsl #16
+    movz x14, #0xa800
+    movk x14, #0x52, lsl #16
 1:  str w13, [x12], #4
     subs x14, x14, #1
     b.ne 1b
+    // Clean the lines too, in case the hypervisor forces cacheable memory.
+    movz x12, #0xf000
+    movk x12, #0xfc16, lsl #16
+    movz x14, #0x52aa
+    lsl x14, x14, #4
+3:  dc civac, x12
+    add x12, x12, #64
+    subs x14, x14, #1
+    b.ne 3b
     dsb sy
 .endm
 #else

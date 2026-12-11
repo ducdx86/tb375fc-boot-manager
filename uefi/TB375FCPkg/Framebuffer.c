@@ -134,6 +134,13 @@ STATIC UINTN mLogLine, mLogColumn;
 #define LOG_COLS   (TB375FC_WIDTH / (6 * LOG_SCALE) - 1)
 
 VOID
+ScreenFill (IN UINT32 Color)
+{
+  Fill (0, 0, TB375FC_WIDTH, TB375FC_HEIGHT, Color);
+  __asm__ volatile ("dsb sy" ::: "memory");
+}
+
+VOID
 ScreenLog (IN CONST CHAR8 *Text)
 {
   UINTN Row, Column, X, Y;

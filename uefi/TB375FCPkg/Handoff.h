@@ -49,6 +49,7 @@ EFI_STATUS QuiesceUfsDisk (VOID);
 VOID Report (IN CONST CHAR8 *Message, IN BOOLEAN Ramoops);
 #if !TB375FC_QEMU
 VOID ScreenLog (IN CONST CHAR8 *Text);
+VOID ScreenFill (IN UINT32 Color);
 #endif
 #if TB375FC_BUTTONS
 #include <Protocol/SimpleTextIn.h>
