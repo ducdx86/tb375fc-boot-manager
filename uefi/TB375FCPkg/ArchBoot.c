@@ -40,8 +40,10 @@ ValidateAdditionalRam (CONST VOID *Fdt, UINT64 RamBase, UINT64 RamEnd)
     return FALSE;
   }
   Reg = FdtGetProp (Fdt, Memory, "reg", &Length);
+  // One bank at 0x40000000: 8 GiB (0x200000000) or 12 GiB (0x300000000) units.
   if (Reg == NULL || Length != 16 || CellPair (Reg) != 0x40000000 ||
-      CellPair (Reg + 2) != 0x300000000ULL) {
+      (CellPair (Reg + 2) != 0x200000000ULL && CellPair (Reg + 2) != 0x300000000ULL) ||
+      RamEnd > 0x40000000ULL + CellPair (Reg + 2)) {
     return FALSE;
   }
 
@@ -103,6 +105,9 @@ PrepareArchBoot (CONST LK_HANDOFF *Handoff, EFI_BOOT_SERVICES *Boot)
   VOID *Fdt;
   INT32 Chosen;
   UINTN FdtCapacity = Handoff->Size + SIZE_4KB;
+#if TB375FC_DIRECT
+  UINT64 HighEnd;
+#endif
 
   if (!ValidateAdditionalRam (Handoff->Fdt, EFI_ARCH_RAM_BASE, EFI_ARCH_RAM_END)) {
     return EFI_UNSUPPORTED;
@@ -118,13 +123,17 @@ PrepareArchBoot (CONST LK_HANDOFF *Handoff, EFI_BOOT_SERVICES *Boot)
 #if TB375FC_DIRECT
   // These two ranges were checked against the fixed reservations of
   // LineageOS A, LK B and the native Arch DT. Leave all other gaps alone.
+  // The 8 GiB unit keeps its secure/TEE reservations at 0x23BC00000 and
+  // above, so its high window stops at 0x230000000.
+  HighEnd = ValidateAdditionalRam (Handoff->Fdt, 0x1C0000000ULL, 0x2C0000000ULL) ?
+            0x2C0000000ULL : 0x230000000ULL;
   if (!ValidateAdditionalRam (Handoff->Fdt, EFI_ARCH_RAM_END, 0x6D000000) ||
-      !ValidateAdditionalRam (Handoff->Fdt, 0x1C0000000ULL, 0x2C0000000ULL)) {
+      !ValidateAdditionalRam (Handoff->Fdt, 0x1C0000000ULL, HighEnd)) {
     return EFI_UNSUPPORTED;
   }
   Status = AddRam (Cpu, EFI_ARCH_RAM_END, 0x6D000000);
   if (!EFI_ERROR (Status)) {
-    Status = AddRam (Cpu, 0x1C0000000ULL, 0x2C0000000ULL);
+    Status = AddRam (Cpu, 0x1C0000000ULL, HighEnd);
   }
   if (EFI_ERROR (Status)) {
     return Status;
