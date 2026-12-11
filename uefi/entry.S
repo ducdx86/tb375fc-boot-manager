@@ -18,7 +18,7 @@
     // Clean the lines too, in case the hypervisor forces cacheable memory.
     movz x12, #0xf000
     movk x12, #0xfc16, lsl #16
-    movz x14, #0x52aa
+    movz x14, #0x52a8
     lsl x14, x14, #4
 3:  dc civac, x12
     add x12, x12, #64
