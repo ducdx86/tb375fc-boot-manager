@@ -6,6 +6,7 @@
 #include <Library/ResetSystemLib.h>
 #include <Library/SerialPortLib.h>
 #include <Library/TimerLib.h>
+#include <Library/IoLib.h>
 
 #include "Handoff.h"
 
@@ -36,6 +37,7 @@ Report (CONST CHAR8 *Message, BOOLEAN Ramoops)
       __asm__ volatile ("dsb sy" ::: "memory");
     }
   }
+  ScreenLog (Message);
 #endif
   SerialPortWrite ((UINT8 *)Message, AsciiStrLen (Message));
 }
@@ -202,6 +204,16 @@ CheckpointEntry (IN EFI_HANDLE ImageHandle, IN EFI_SYSTEM_TABLE *SystemTable)
 
 #if !TB375FC_QEMU && !TB375FC_KERNEL_LOAD && !TB375FC_BUTTONS
   MicroSecondDelay (10000000);
+#elif !TB375FC_QEMU && TB375FC_BUTTONS
+  {
+    // Keep the screen log readable for 30 s before the reset (LK watchdog fed).
+    UINTN Second;
+    Report ("TB375FC: RESET IN 30 S\r\n", FALSE);
+    for (Second = 0; Second < 30; Second++) {
+      MmioWrite32 (0x1C00A008, 0x1971);
+      MicroSecondDelay (1000000);
+    }
+  }
 #endif
   ResetWarm ();
   ResetCold ();

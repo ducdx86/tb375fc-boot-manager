@@ -47,6 +47,9 @@ EFI_STATUS PrepareArchBoot (IN CONST LK_HANDOFF *Handoff, IN EFI_BOOT_SERVICES *
 EFI_STATUS QuiesceUfsDisk (VOID);
 #endif
 VOID Report (IN CONST CHAR8 *Message, IN BOOLEAN Ramoops);
+#if !TB375FC_QEMU
+VOID ScreenLog (IN CONST CHAR8 *Text);
+#endif
 #if TB375FC_BUTTONS
 #include <Protocol/SimpleTextIn.h>
 EFI_STATUS StartButtons (IN EFI_BOOT_SERVICES *Boot, IN BOOLEAN Ramoops, OUT EFI_SIMPLE_TEXT_INPUT_PROTOCOL **Input);

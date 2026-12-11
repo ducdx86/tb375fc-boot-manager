@@ -1,6 +1,26 @@
 // SPDX-License-Identifier: BSD-2-Clause-Patent
 // AArch64 Image header for LK. The FV follows at +2 MiB, already in place.
 .section .text.entry, "ax"
+
+#if TB375FC_SCREEN
+// Paint the top 40 rows of LK's framebuffer (MMU off, physical) so a
+// failure before DXE is visible: blue = trampoline accepted, red = rejected.
+.macro band hi, lo
+    movz x12, #0xf000
+    movk x12, #0xfc16, lsl #16
+    movz w13, #\lo
+    movk w13, #\hi, lsl #16
+    movz x14, #0xcc00
+    movk x14, #0x1, lsl #16
+1:  str w13, [x12], #4
+    subs x14, x14, #1
+    b.ne 1b
+    dsb sy
+.endm
+#else
+.macro band hi, lo
+.endm
+#endif
 .global _start
 _start:
     b enter_firmware
@@ -35,7 +55,7 @@ enter_firmware:
     b.ne stop
     ldr w10, [x0, #4]
     rev w10, w10
-    cmp w10, #0x20, lsl #12
+    cmp w10, #0x1, lsl #12
     b.lo stop
     cmp w10, #0x200, lsl #12
     b.hi stop
@@ -56,9 +76,11 @@ check_mmu:
     movk x10, #0x401f, lsl #16
     str x0, [x10]
     dsb sy
+    band 0xff20, 0x50ff
     add x9, x9, #0x200, lsl #12
     br x9
 
 stop:
-    wfi
-    b stop
+    band 0xffd0, 0x2020
+2:  wfi
+    b 2b
