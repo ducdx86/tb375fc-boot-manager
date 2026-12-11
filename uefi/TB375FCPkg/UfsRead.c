@@ -25,7 +25,11 @@
 #define INTERRUPT_ERRORS (BIT7 | BIT11 | BIT16 | BIT17 | BIT18)
 #define GPT_LUN          2
 #define BLOCK_SIZE       4096
-#define LAST_LBA         62480383
+// The data LUN size is read with READ CAPACITY: 62480383 on 256 GB units, 31240191 on 128 GB units.
+#define LAST_LBA         mLastLba
+#define MIN_LAST_LBA     0x1000000
+#define MAX_LAST_LBA     0x10000000
+STATIC UINT64 mLastLba;
 #define UCD_ADDRESS      (TB375FC_UFS_DMA_BASE + 0x1000)
 #define DATA_ADDRESS     (TB375FC_UFS_DMA_BASE + 0x2000)
 #define RESPONSE_OFFSET  0x80
@@ -241,8 +245,12 @@ ReadCapacity (VOID)
       return FALSE;
     }
     if (mResponse[6] == 0 && mResponse[7] == 0) {
-      return (mResponse[1] & 0x60) == 0 && ReadBigEndian (mResponse + 12, 4) == 0 &&
-             ReadBigEndian (mData, 8) == LAST_LBA && ReadBigEndian (mData + 8, 4) == BLOCK_SIZE;
+      if ((mResponse[1] & 0x60) != 0 || ReadBigEndian (mResponse + 12, 4) != 0 ||
+          ReadBigEndian (mData + 8, 4) != BLOCK_SIZE) {
+        return FALSE;
+      }
+      mLastLba = ReadBigEndian (mData, 8);
+      return mLastLba >= MIN_LAST_LBA && mLastLba <= MAX_LAST_LBA;
     }
     // Retry only a power-on Unit Attention with well-formed SCSI sense data.
     if (mResponse[7] != 2 || ReadBigEndian (mResponse + 32, 2) < 3 ||
@@ -388,7 +396,7 @@ STATIC EFI_BLOCK_IO_MEDIA mMedia = {
   .ReadOnly = TRUE,
   .BlockSize = BLOCK_SIZE,
   .IoAlign = 1,
-  .LastBlock = LAST_LBA
+  .LastBlock = 0
 };
 STATIC struct {
   UFS_DEVICE_PATH Ufs;
@@ -503,6 +511,7 @@ ExposeUfsDisk (CONST LK_HANDOFF *Handoff, EFI_BOOT_SERVICES *Boot, CHAR8 *Eviden
   }
   mBoot = Boot;
   mMedia.MediaPresent = TRUE;
+  mMedia.LastBlock = mLastLba;
   Status = Boot->InstallMultipleProtocolInterfaces (
                    &mDisk, &gEfiDevicePathProtocolGuid, &mDiskPath,
                    &gEfiBlockIoProtocolGuid, &mBlockIo, NULL

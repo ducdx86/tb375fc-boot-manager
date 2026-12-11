@@ -14,7 +14,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: build-${{ github.ref }}
@@ -81,6 +81,25 @@ jobs:
           BUILD_JOBS=$(nproc) uefi/build-firmware.sh "$DONOR" build/tablet-mu tablet-boot-manager build/manager.efi
           uefi/pack-qemu.sh tablet-boot-manager build/tablet-mu/Build/TB375FC/DEBUG_CLANGPDB/FV/TB375FC.fd build/tablet
           sha256sum build/tablet/Image build/manager.efi | tee build/tablet/SHA256SUMS
+
+      - name: Build the tablet profile (Debian menu)
+        run: |
+          mods=/usr/lib/grub/arm64-efi
+          uefi/build-grub.sh "$mods" build/debian.efi uefi/grub-debian.cfg
+          BUILD_JOBS=$(nproc) uefi/build-firmware.sh "$DONOR" build/debian-mu tablet-boot-manager build/debian.efi
+          uefi/pack-qemu.sh tablet-boot-manager build/debian-mu/Build/TB375FC/DEBUG_CLANGPDB/FV/TB375FC.fd build/debian
+          sha256sum build/debian/Image build/debian.efi | tee build/debian/SHA256SUMS
+
+      - name: Publish the Debian build as a release
+        if: github.ref == 'refs/heads/debian'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=debian-${GITHUB_SHA::7}
+          cp build/debian/Image build/debian/tb375fc-boot-manager-Image
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "$tag" --notes "Boot manager, Debian menu, 128/256 GB" \
+            build/debian/tb375fc-boot-manager-Image build/debian/SHA256SUMS build/debian.efi
 
       - uses: actions/upload-artifact@v4
         with:
